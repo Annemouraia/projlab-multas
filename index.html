@@ -179,6 +179,7 @@ select.inl,input.inl{width:auto;min-width:130px;padding:6px 8px;font-size:13px}
       <div><label for="mMotorista">Motorista indicado</label><input id="mMotorista" list="listaNomes" required placeholder="Escolha ou digite o nome"></div>
       <div><label for="mData">Data da infração</label><input type="date" id="mData" required></div>
     </div>
+    <div style="margin:-6px 0 14px"><button class="lnk" type="button" id="btnNovoVeiculo">＋ Cadastrar novo veículo</button> &nbsp;·&nbsp; <button class="lnk" type="button" id="btnNovoMotorista">＋ Cadastrar novo motorista</button></div>
     <div class="grade">
       <div><label for="mTipo">Tipo de infração</label>
         <select id="mTipo" required>
@@ -450,7 +451,7 @@ function preencherDocForm(){
   $('dVenc').required=(t==='veiculo')}
 function atualizarSelects(){
   var ap=$('mPlaca').value;
-  $('mPlaca').innerHTML='<option value="">Selecione o veículo…</option>'+placas().map(function(p){return '<option value="'+esc(p)+'">'+esc(p)+(modeloDe(p)?' — '+esc(modeloDe(p)):'')+'</option>'}).join('');
+  $('mPlaca').innerHTML='<option value="">Selecione o veículo…</option>'+placas().map(function(p){return '<option value="'+esc(p)+'">'+esc(p)+(modeloDe(p)?' — '+esc(modeloDe(p)):'')+'</option>'}).join('')+'<option value="__novo__">＋ Cadastrar novo veículo…</option>';
   if(ap)$('mPlaca').value=ap;
   $('listaNomes').innerHTML=nomes().map(function(n){return '<option value="'+esc(n)+'">'}).join('');
   preencherDocForm()}
@@ -647,6 +648,10 @@ function consultarMultaOnline(){
   aviso('Abrindo a consulta online' + (orgao ? ' — órgão selecionado.' : ' — selecione o órgão para ir direto ao site certo.'));
 }
 $('btnConsultarMulta').addEventListener('click',consultarMultaOnline);
+
+$('mPlaca').addEventListener('change',function(){if(this.value==='__novo__'){this.value='';irParaAba('frota');aviso('Cadastre o novo veículo e depois volte para registrar a multa.');setTimeout(function(){$('cPlaca').focus()},100)}});
+$('btnNovoVeiculo').addEventListener('click',function(){irParaAba('frota');aviso('Cadastre o novo veículo e depois volte para registrar a multa.');setTimeout(function(){$('cPlaca').focus()},100)});
+$('btnNovoMotorista').addEventListener('click',function(){irParaAba('frota');aviso('Cadastre o novo motorista e depois volte para registrar a multa.');setTimeout(function(){$('tNome').focus()},100)});
 
 $('formMulta').addEventListener('submit',async function(e){e.preventDefault();
   var form=this,arqs=[];
