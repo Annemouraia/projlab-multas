@@ -198,6 +198,20 @@ select.inl,input.inl{width:auto;min-width:130px;padding:6px 8px;font-size:13px}
       <div><label for="mValor">Valor (R$)</label><input type="number" id="mValor" step="0.01" min="0" required></div>
       <div><label for="mStatus">Pagamento</label><select id="mStatus"><option value="pendente">Pendente</option><option value="pago">Pago</option></select></div>
     </div>
+    <div class="grade">
+      <div><label for="mOrgao">Órgão autuador</label>
+        <select id="mOrgao">
+          <option value="">Selecione…</option>
+          <option value="detran">Detran (estadual)</option>
+          <option value="senatran">Senatran / PRF (federal)</option>
+          <option value="dnit">DNIT (federal)</option>
+          <option value="municipal">Prefeitura / Municipal</option>
+          <option value="outro">Outro</option>
+        </select></div>
+      <div><label for="mAuto">Nº do auto / RENAINF</label><input id="mAuto" placeholder="Ex.: 11667659600"></div>
+      <div><label>&nbsp;</label><button class="btn sec" type="button" id="btnConsultarMulta" style="width:100%">Consultar multa online</button></div>
+    </div>
+    <p class="muted" style="margin:0 0 14px">O botão abre o site certo conforme a UF e o órgão — Detran-SP para estadual em SP, Senatran para federal. O site pede login gov.br e não permite puxar os dados automaticamente, por isso confira lá e depois preencha aqui.</p>
     <div style="margin-bottom:14px"><label for="mObs">Observações</label><textarea id="mObs" placeholder="Auto de infração, local, detalhes…"></textarea></div>
     <label>Anexos da multa (notificação, comprovante, formulário de indicação…)</label>
     <div class="drop" id="drop-multa" role="button" tabindex="0"><strong>Anexar arquivos</strong><span>Toque para escolher ou arraste vários arquivos de uma vez</span></div>
@@ -621,11 +635,24 @@ $('formCarro').addEventListener('submit',async function(e){e.preventDefault();
   if(r.error){erroForm(r.error);return}
   this.reset();await carregar();aviso('Veículo cadastrado.')});
 
+function consultarMultaOnline(){
+  var orgao=$('mOrgao').value;
+  var uf=($('mUf').value||'').trim().toUpperCase();
+  var url;
+  if(orgao==='detran'){url='https://servicos.sp.gov.br/fcarta/162FE8B3-C30A-46D6-8C9F-E3E9811FA85B'}
+  else if(orgao==='senatran'||orgao==='dnit'){url='https://portalservicos.senatran.serpro.gov.br'}
+  else if(orgao==='municipal'){url=uf==='SP'?'https://servicos.sp.gov.br/fcarta/D787374E-5730-497F-8D3C-B9BD6BE2F4F8':'https://portalservicos.senatran.serpro.gov.br'}
+  else{url=uf==='SP'?'https://servicos.sp.gov.br/fcarta/162FE8B3-C30A-46D6-8C9F-E3E9811FA85B':'https://portalservicos.senatran.serpro.gov.br'}
+  window.open(url,'_blank','noopener');
+  aviso('Abrindo a consulta online' + (orgao ? ' — órgão selecionado.' : ' — selecione o órgão para ir direto ao site certo.'));
+}
+$('btnConsultarMulta').addEventListener('click',consultarMultaOnline);
+
 $('formMulta').addEventListener('submit',async function(e){e.preventDefault();
   var form=this,arqs=[];
   try{
     if(pend.multa.length){aviso('Enviando anexos…');arqs=await enviar(pend.multa,'multas')}
-    var r=await sb.from('multas').insert({placa:$('mPlaca').value,motorista:$('mMotorista').value.trim(),data:$('mData').value,uf:($('mUf').value.trim().toUpperCase())||null,tipo:$('mTipo').value,classificacao:$('mClasse').value||null,valor:parseFloat($('mValor').value)||0,status:$('mStatus').value,obs:$('mObs').value.trim()||null,arquivos:arqs,anexo_path:arqs.length?arqs[0].path:null});
+    var orgaoTxt=$('mOrgao').selectedOptions&&$('mOrgao').selectedOptions[0]?$('mOrgao').selectedOptions[0].textContent:'';var autoTxt=$('mAuto').value.trim();var obsTxt=$('mObs').value.trim();var extraTxt=[];if(orgaoTxt&&$('mOrgao').value)extraTxt.push('Órgão: '+orgaoTxt);if(autoTxt)extraTxt.push('Auto/RENAINF: '+autoTxt);if(extraTxt.length)obsTxt=(extraTxt.join('; ')+(obsTxt?'; '+obsTxt:''));var r=await sb.from('multas').insert({placa:$('mPlaca').value,motorista:$('mMotorista').value.trim(),data:$('mData').value,uf:($('mUf').value.trim().toUpperCase())||null,tipo:$('mTipo').value,classificacao:$('mClasse').value||null,valor:parseFloat($('mValor').value)||0,status:$('mStatus').value,obs:obsTxt||null,arquivos:arqs,anexo_path:arqs.length?arqs[0].path:null});
     if(r.error)throw r.error;
     pend.multa=[];renderPend('multa');form.reset();$('mUf').value='SP';await carregar();aviso('Multa registrada.')}
   catch(err){erroForm(err)}});
