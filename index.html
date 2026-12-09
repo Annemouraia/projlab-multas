@@ -159,6 +159,8 @@ select.inl,input.inl{width:auto;min-width:130px;padding:6px 8px;font-size:13px}
   <div class="caixa" id="rankMot"></div>
   <h3>Vencimentos que precisam de atenção</h3>
   <div class="caixa" id="listaAtencao"></div>
+  <h3>Quem tem acesso</h3>
+  <div class="caixa"><p style="margin:0 0 12px">Veja quem pode entrar no aplicativo e desconecte quem não deve mais ter acesso.</p><button class="btn sec" type="button" id="btnVerAcesso">Ver quem tem acesso e desconectar</button></div>
 </section>
 
 <!-- MULTAS -->
@@ -320,6 +322,7 @@ select.inl,input.inl{width:auto;min-width:130px;padding:6px 8px;font-size:13px}
     <div class="acoes"><button class="btn prim" type="submit">Cadastrar login</button></div>
   </form>
   <h3>Quem tem acesso</h3>
+  <p class="muted" style="margin:0 0 12px">Para desconectar alguém, clique em <b>Desconectar</b> ao lado do e-mail. A pessoa não conseguirá mais entrar no aplicativo.</p>
   <div class="caixa" style="padding:6px 8px"><div class="rolagem"><table><thead><tr><th>E-mail</th><th>Criado em</th><th>Último acesso</th><th></th></tr></thead><tbody id="tbUsuarios"></tbody></table></div><div class="vazio" id="vzUsuarios">Carregando…</div></div>
 </section>
 
@@ -653,6 +656,8 @@ $('mPlaca').addEventListener('change',function(){if(this.value==='__novo__'){thi
 $('btnNovoVeiculo').addEventListener('click',function(){irParaAba('frota');aviso('Cadastre o novo veículo e depois volte para registrar a multa.');setTimeout(function(){$('cPlaca').focus()},100)});
 $('btnNovoMotorista').addEventListener('click',function(){irParaAba('frota');aviso('Cadastre o novo motorista e depois volte para registrar a multa.');setTimeout(function(){$('tNome').focus()},100)});
 
+var btnAcesso=$('btnVerAcesso');if(btnAcesso)btnAcesso.addEventListener('click',function(){irParaAba('usuarios')});
+
 $('formMulta').addEventListener('submit',async function(e){e.preventDefault();
   var form=this,arqs=[];
   try{
@@ -693,7 +698,7 @@ async function carregarUsuarios(){
     $('vzUsuarios').textContent='Nenhum login encontrado.';
     $('tbUsuarios').innerHTML=us.map(function(u){
       var eu=u.id===meuId;
-      return '<tr><td><b>'+esc(u.email)+'</b>'+(eu?' <span class="muted">(você)</span>':'')+'</td><td>'+fmtData(u.criado_em)+'</td><td>'+(u.ultimo_acesso?fmtData(u.ultimo_acesso):'—')+'</td><td>'+(eu?'':'<button class="lnk perigo" data-acao="del-user" data-id="'+esc(u.id)+'" data-email="'+esc(u.email)+'">Remover</button>')+'</td></tr>'}).join('')}
+      return '<tr><td><b>'+esc(u.email)+'</b>'+(eu?' <span class="muted">(você)</span>':'')+'</td><td>'+fmtData(u.criado_em)+'</td><td>'+(u.ultimo_acesso?fmtData(u.ultimo_acesso):'—')+'</td><td>'+(eu?'':'<button class="lnk perigo" data-acao="del-user" data-id="'+esc(u.id)+'" data-email="'+esc(u.email)+'">Desconectar</button>')+'</td></tr>'}).join('')}
   catch(err){$('vzUsuarios').style.display='block';$('vzUsuarios').textContent='Não foi possível listar os logins: '+(err.message||err)}}
 
 $('formUsuario').addEventListener('submit',async function(e){e.preventDefault();
