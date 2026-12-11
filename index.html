@@ -177,6 +177,17 @@ select.inl,input.inl{width:auto;min-width:130px;padding:6px 8px;font-size:13px}
   <div class="caixa" id="listaAtencao"></div>
   <h3>Quem tem acesso</h3>
   <div class="caixa"><p style="margin:0 0 12px">Veja quem pode entrar no aplicativo e desconecte quem não deve mais ter acesso.</p><button class="btn sec" type="button" id="btnVerAcesso">Ver quem tem acesso e desconectar</button></div>
+  <h3>Segurança</h3>
+  <div class="caixa">
+    <p style="margin-top:0"><b>Sessão atual:</b> <span id="segEmail">—</span></p>
+    <p class="muted">A sessão encerra sozinha após 30 minutos sem uso. Senhas de novos logins precisam ter no mínimo 12 caracteres, com letra e número. Após 5 tentativas erradas de login, o acesso fica bloqueado por 5 minutos neste aparelho.</p>
+    <div class="acoes">
+      <button class="btn sec" type="button" id="btnSairTodos">Encerrar minha sessão em todos os aparelhos</button>
+      <button class="btn sec" type="button" id="btnSairAgora">Sair agora</button>
+    </div>
+    <h4 style="margin:16px 0 8px">Registro de segurança (neste aparelho)</h4>
+    <div class="muted" id="segLog">Nenhum evento registrado ainda.</div>
+  </div>
 </section>
 
 <!-- MULTAS -->
@@ -351,9 +362,9 @@ select.inl,input.inl{width:auto;min-width:130px;padding:6px 8px;font-size:13px}
     <h3 style="margin-top:0">Cadastrar novo login</h3>
     <div class="grade">
       <div><label for="uEmail">E-mail</label><input id="uEmail" type="email" autocomplete="off" required></div>
-      <div><label for="uSenha">Senha (mínimo 8 caracteres)</label><div class="senha"><input id="uSenha" type="password" minlength="8" autocomplete="new-password" required><button type="button" class="ver-senha" data-alvo="uSenha" aria-pressed="false" aria-label="Mostrar senha">Mostrar</button></div></div>
+      <div><label for="uSenha">Senha (mínimo 12 caracteres, com letra e número)</label><div class="senha"><input id="uSenha" type="password" minlength="12" autocomplete="new-password" required><button type="button" class="ver-senha" data-alvo="uSenha" aria-pressed="false" aria-label="Mostrar senha">Mostrar</button></div></div>
       <div><label for="uPerfil">Perfil</label><select id="uPerfil"><option value="administrador">Administrador — pode tudo</option><option value="consulta">Somente consulta — só vê, não edita nem apaga</option></select></div>
-      <div><label for="uSenha2">Repita a senha</label><div class="senha"><input id="uSenha2" type="password" minlength="8" autocomplete="new-password" required><button type="button" class="ver-senha" data-alvo="uSenha2" aria-pressed="false" aria-label="Mostrar senha">Mostrar</button></div></div>
+      <div><label for="uSenha2">Repita a senha</label><div class="senha"><input id="uSenha2" type="password" minlength="12" autocomplete="new-password" required><button type="button" class="ver-senha" data-alvo="uSenha2" aria-pressed="false" aria-label="Mostrar senha">Mostrar</button></div></div>
     </div>
     <p class="muted" style="margin:0 0 12px">Quem tiver login enxerga e altera todos os dados do sistema. Passe a senha só para a pessoa. O perfil “Somente consulta” esconde os botões de editar e apagar neste aplicativo, mas a trava completa precisa ser ativada também no Supabase — sem ela, a proteção é só visual.</p>
     <div class="acoes"><button class="btn prim" type="submit">Cadastrar login</button></div>
@@ -811,14 +822,15 @@ async function carregarUsuarios(){
 
 $('formUsuario').addEventListener('submit',async function(e){e.preventDefault();
   var form=this,email=$('uEmail').value.trim(),s1=$('uSenha').value,s2=$('uSenha2').value;
+  if(s1.length<12||!/[A-Za-z]/.test(s1)||!/[0-9]/.test(s1)){aviso('A senha precisa ter no mínimo 12 caracteres, com letra e número.',true);return}
   if(s1!==s2){aviso('As senhas não são iguais.',true);return}
-  try{await chamarUsuarios({acao:'criar',email:email,senha:s1,perfil:$('uPerfil').value});form.reset();aviso('Login criado para '+email+'.');carregarUsuarios()}
+  try{await chamarUsuarios({acao:'criar',email:email,senha:s1,perfil:$('uPerfil').value});form.reset();logSeguranca('Login criado para '+email);aviso('Login criado para '+email+'.');carregarUsuarios()}
   catch(err){aviso(err.message||String(err),true)}});
 
 document.addEventListener('click',async function(e){
   var el=e.target.closest('[data-acao="del-user"]');if(!el)return;
   if(!await confirmar('Remover o login de '+el.getAttribute('data-email')+'? A pessoa não conseguirá mais entrar.'))return;
-  try{await chamarUsuarios({acao:'remover',id:el.getAttribute('data-id')});aviso('Login removido.');carregarUsuarios()}
+  try{await chamarUsuarios({acao:'remover',id:el.getAttribute('data-id')});logSeguranca('Login removido: '+el.getAttribute('data-email'));aviso('Login removido.');carregarUsuarios()}
   catch(err){aviso(err.message||String(err),true)}});
 
 /* mostrar / ocultar senha */
@@ -831,12 +843,50 @@ document.addEventListener('click',function(e){
   b.setAttribute('aria-label',mostrar?'Ocultar senha':'Mostrar senha')});
 
 /* ---------- login ---------- */
-function mostrarLogin(){$('login').hidden=false;$('app').hidden=true;$('btnSair').hidden=true}
-function mostrarApp(){sb.auth.getSession().then(function(r){meuId=r.data&&r.data.session?r.data.session.user.id:null});$('login').hidden=true;$('app').hidden=false;$('btnSair').hidden=false;carregar()}
+/* ---------- segurança: registro, inatividade e bloqueio de tentativas ---------- */
+var meuEmail='';
+function logSeguranca(evento){
+  try{
+    var log=JSON.parse(localStorage.getItem('projlab_seg_log')||'[]');
+    log.unshift(new Date().toLocaleString('pt-BR')+' — '+evento);
+    localStorage.setItem('projlab_seg_log',JSON.stringify(log.slice(0,20)));
+  }catch(e){}
+  renderSeguranca();
+}
+function renderSeguranca(){
+  var el=$('segEmail');if(el)el.textContent=meuEmail||'—';
+  var lg=$('segLog');if(!lg)return;
+  try{
+    var log=JSON.parse(localStorage.getItem('projlab_seg_log')||'[]');
+    lg.innerHTML=log.length?log.map(function(x){return '<div>'+esc(x)+'</div>'}).join(''):'Nenhum evento registrado ainda.';
+  }catch(e){lg.textContent='Nenhum evento registrado ainda.'}
+}
+var ultimoUso=Date.now();
+['click','keydown','touchstart'].forEach(function(ev){document.addEventListener(ev,function(){ultimoUso=Date.now()},true)});
+setInterval(function(){
+  if($('app').hidden)return;
+  if(Date.now()-ultimoUso>30*60*1000){
+    logSeguranca('Sessão encerrada por inatividade (30 min)');
+    sessionStorage.setItem('projlab_sessao_expirada','1');
+    sb.auth.signOut();
+  }
+},60000);
+function mostrarLogin(){$('login').hidden=false;$('app').hidden=true;$('btnSair').hidden=true;renderSeguranca();
+  if(sessionStorage.getItem('projlab_sessao_expirada')){sessionStorage.removeItem('projlab_sessao_expirada');$('loginErro').textContent='Sessão encerrada por inatividade. Entre novamente.'}}
+function mostrarApp(){sb.auth.getSession().then(function(r){meuId=r.data&&r.data.session?r.data.session.user.id:null;meuEmail=r.data&&r.data.session?r.data.session.user.email:'';renderSeguranca()});$('login').hidden=true;$('app').hidden=false;$('btnSair').hidden=false;carregar()}
 $('formLogin').addEventListener('submit',async function(e){e.preventDefault();
   $('loginErro').textContent='';
+  var blk=0;try{blk=JSON.parse(localStorage.getItem('projlab_tentativas')||'{"n":0,"ate":0}')}catch(err){blk={n:0,ate:0}}
+  if(blk.ate&&Date.now()<blk.ate){$('loginErro').textContent='Muitas tentativas erradas. Tente novamente em '+Math.ceil((blk.ate-Date.now())/60000)+' minuto(s).';return}
   var r=await sb.auth.signInWithPassword({email:$('lEmail').value.trim(),password:$('lSenha').value});
-  if(r.error){$('loginErro').textContent='E-mail ou senha incorretos.';return}
+  if(r.error){
+    blk.n=(blk.n||0)+1;
+    if(blk.n>=5){blk.ate=Date.now()+5*60*1000;blk.n=0;logSeguranca('5 tentativas erradas de login — acesso bloqueado por 5 min');$('loginErro').textContent='Muitas tentativas erradas. Acesso bloqueado por 5 minutos.'}
+    else{$('loginErro').textContent='E-mail ou senha incorretos. Tentativa '+blk.n+' de 5.'}
+    try{localStorage.setItem('projlab_tentativas',JSON.stringify(blk))}catch(err){}
+    return}
+  try{localStorage.removeItem('projlab_tentativas')}catch(err){}
+  logSeguranca('Login realizado');
   $('lSenha').value='';mostrarApp()});
 sb.auth.onAuthStateChange(function(ev){if(ev==='SIGNED_OUT')mostrarLogin()});
 
@@ -891,6 +941,9 @@ if(btnAss&&painelAss){
   });
   $('formAssistente').addEventListener('submit',function(e){e.preventDefault();var inp=$('assistenteInput');var p=inp.value.trim();if(!p)return;inp.value='';assMsg(p,true);assMsg(assResponder(p))});
 }
+
+var bTodos=$('btnSairTodos');if(bTodos)bTodos.addEventListener('click',async function(){if(!await confirmar('Encerrar sua sessão em todos os aparelhos? Você precisará entrar novamente em cada um.'))return;logSeguranca('Sessão encerrada em todos os aparelhos');await sb.auth.signOut({scope:'global'})});
+var bAgora=$('btnSairAgora');if(bAgora)bAgora.addEventListener('click',async function(){logSeguranca('Saída manual');await sb.auth.signOut()});
 
 setupDrop('doc');setupDrop('multa');
 sb.auth.getSession().then(function(r){if(r.data&&r.data.session)mostrarApp();else mostrarLogin()});
