@@ -108,6 +108,20 @@ select.inl,input.inl{width:auto;min-width:130px;padding:6px 8px;font-size:13px}
 .ver-senha:hover{background:var(--line)}
 .ver-senha:focus-visible{outline:3px solid var(--azul);outline-offset:1px}
 [hidden]{display:none!important}
+/* Assistente no aplicativo */
+.assistente-btn{position:fixed;right:16px;bottom:16px;z-index:60;background:var(--navy);color:#fff;border:0;border-radius:999px;padding:12px 18px;font-size:15px;font-weight:700;cursor:pointer;box-shadow:0 4px 16px rgba(0,0,0,.25)}
+.assistente-painel{position:fixed;right:16px;bottom:76px;z-index:60;width:min(360px,calc(100vw - 32px));max-height:min(480px,70vh);background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:0 8px 28px rgba(0,0,0,.25);display:flex;flex-direction:column;overflow:hidden}
+.assistente-painel[hidden]{display:none}
+.assistente-topo{background:var(--navy);color:#fff;padding:12px 14px;font-weight:700;display:flex;justify-content:space-between;align-items:center}
+.assistente-topo button{background:none;border:0;color:#fff;font-size:18px;cursor:pointer}
+.assistente-msg{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
+.ass-msg{max-width:88%;padding:8px 10px;border-radius:10px;background:var(--chip);white-space:pre-line}
+.ass-msg.eu{align-self:flex-end;background:var(--azul);color:#fff}
+.ass-sugestoes{display:flex;flex-wrap:wrap;gap:6px;padding:0 12px 8px}
+.ass-sugestoes button{border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:999px;padding:6px 10px;cursor:pointer;font-size:13px}
+.assistente-form{display:flex;gap:8px;padding:10px 12px;border-top:1px solid var(--line)}
+.assistente-form input{flex:1;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--text)}
+.assistente-form button{background:var(--navy);color:#fff;border:0;border-radius:8px;padding:9px 12px;cursor:pointer}
 </style>
 </head>
 <body>
@@ -310,6 +324,9 @@ select.inl,input.inl{width:auto;min-width:130px;padding:6px 8px;font-size:13px}
 <section id="motoristas" class="painel">
   <h2>Indicação de motoristas</h2>
   <div class="caixa" id="listaMot"></div>
+  <h3>Prazos de indicação</h3>
+  <p class="muted" style="margin:0 0 12px">Prazo estimado: 30 dias a partir da data da infração. Confira sempre o prazo exato na notificação oficial, pois ele pode variar conforme o órgão autuador.</p>
+  <div class="caixa" id="listaPrazos"></div>
 </section>
 
 <!-- RELATÓRIOS -->
@@ -318,6 +335,7 @@ select.inl,input.inl{width:auto;min-width:130px;padding:6px 8px;font-size:13px}
   <div class="caixa">
     <div class="acoes">
       <button class="btn prim" data-acao="csv">Exportar multas (CSV)</button>
+      <button class="btn sec" type="button" id="btnRelatorioPdf">Baixar relatório mensal (PDF)</button>
       <button class="btn sec" data-acao="recarregar">Atualizar dados</button>
     </div>
     <p class="muted" style="margin:12px 0 0">Os dados e anexos ficam guardados no banco online (Supabase) e aparecem para todos que entrarem com login.</p>
@@ -334,14 +352,15 @@ select.inl,input.inl{width:auto;min-width:130px;padding:6px 8px;font-size:13px}
     <div class="grade">
       <div><label for="uEmail">E-mail</label><input id="uEmail" type="email" autocomplete="off" required></div>
       <div><label for="uSenha">Senha (mínimo 8 caracteres)</label><div class="senha"><input id="uSenha" type="password" minlength="8" autocomplete="new-password" required><button type="button" class="ver-senha" data-alvo="uSenha" aria-pressed="false" aria-label="Mostrar senha">Mostrar</button></div></div>
+      <div><label for="uPerfil">Perfil</label><select id="uPerfil"><option value="administrador">Administrador — pode tudo</option><option value="consulta">Somente consulta — só vê, não edita nem apaga</option></select></div>
       <div><label for="uSenha2">Repita a senha</label><div class="senha"><input id="uSenha2" type="password" minlength="8" autocomplete="new-password" required><button type="button" class="ver-senha" data-alvo="uSenha2" aria-pressed="false" aria-label="Mostrar senha">Mostrar</button></div></div>
     </div>
-    <p class="muted" style="margin:0 0 12px">Quem tiver login enxerga e altera todos os dados do sistema. Passe a senha só para a pessoa.</p>
+    <p class="muted" style="margin:0 0 12px">Quem tiver login enxerga e altera todos os dados do sistema. Passe a senha só para a pessoa. O perfil “Somente consulta” esconde os botões de editar e apagar neste aplicativo, mas a trava completa precisa ser ativada também no Supabase — sem ela, a proteção é só visual.</p>
     <div class="acoes"><button class="btn prim" type="submit">Cadastrar login</button></div>
   </form>
   <h3>Quem tem acesso</h3>
   <p class="muted" style="margin:0 0 12px">Para desconectar alguém, clique em <b>Desconectar</b> ao lado do e-mail. A pessoa não conseguirá mais entrar no aplicativo.</p>
-  <div class="caixa" style="padding:6px 8px"><div class="rolagem"><table><thead><tr><th>E-mail</th><th>Criado em</th><th>Último acesso</th><th></th></tr></thead><tbody id="tbUsuarios"></tbody></table></div><div class="vazio" id="vzUsuarios">Carregando…</div></div>
+  <div class="caixa" style="padding:6px 8px"><div class="rolagem"><table><thead><tr><th>E-mail</th><th>Perfil</th><th>Criado em</th><th>Último acesso</th><th></th></tr></thead><tbody id="tbUsuarios"></tbody></table></div><div class="vazio" id="vzUsuarios">Carregando…</div></div>
 </section>
 
 </main>
@@ -352,6 +371,20 @@ select.inl,input.inl{width:auto;min-width:130px;padding:6px 8px;font-size:13px}
 <div id="aviso" role="status"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.js"></script>
+<button class="assistente-btn" id="btnAssistente" type="button">Assistente</button>
+<div class="assistente-painel" id="painelAssistente" hidden>
+  <div class="assistente-topo"><span>Assistente Projlab</span><button type="button" id="btnFecharAssistente" aria-label="Fechar assistente">×</button></div>
+  <div class="assistente-msg" id="assistenteMsgs"></div>
+  <div class="ass-sugestoes">
+    <button type="button" data-pergunta="Multas pendentes">Multas pendentes</button>
+    <button type="button" data-pergunta="Documentos vencendo">Documentos vencendo</button>
+    <button type="button" data-pergunta="Prazos de indicação">Prazos de indicação</button>
+    <button type="button" data-pergunta="Como cadastrar uma multa">Como cadastrar uma multa</button>
+    <button type="button" data-pergunta="Como consultar uma multa online">Consultar multa online</button>
+  </div>
+  <form class="assistente-form" id="formAssistente"><input id="assistenteInput" type="text" placeholder="Pergunte sobre multas, documentos…" autocomplete="off"><button type="submit">Enviar</button></form>
+</div>
+
 <script>
 (function(){
 'use strict';
@@ -557,7 +590,39 @@ function renderIndic(){
   $('listaMot').innerHTML=ns.length?ns.map(function(n,i){
     var total=g[n].reduce(function(s,m){return s+Number(m.valor||0)},0),tp={};
     g[n].forEach(function(m){tp[m.tipo]=(tp[m.tipo]||0)+1});
-    return '<div class="rank"><div class="pos">'+(i+1)+'</div><div class="info"><b>'+esc(n)+'</b><div class="muted">'+Object.keys(tp).map(function(t){return esc(t)+' ('+tp[t]+')'}).join(' · ')+'</div></div><div class="qtd">'+g[n].length+' · '+brl(total)+'</div></div>'}).join(''):'<div class="vazio">Nenhuma indicação registrada.</div>'}
+    return '<div class="rank"><div class="pos">'+(i+1)+'</div><div class="info"><b>'+esc(n)+'</b><div class="muted">'+Object.keys(tp).map(function(t){return esc(t)+' ('+tp[t]+')'}).join(' · ')+'</div></div><div class="qtd">'+g[n].length+' · '+brl(total)+'</div></div>'}).join(''):'<div class="vazio">Nenhuma indicação registrada.</div>';
+  var elP=$('listaPrazos');
+  if(elP){
+    var ms=D.multas.slice().sort(function(a,b){return String(a.data).localeCompare(String(b.data))});
+    elP.innerHTML=ms.length?ms.map(function(m){
+      var p=String(m.data).slice(0,10).split('-').map(Number);var dt=new Date(p[0],p[1]-1,p[2]+30);
+      var iso=dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0')+'-'+String(dt.getDate()).padStart(2,'0');
+      var st=situacao(iso);
+      return '<div class="rank"><div class="info"><b>'+esc(m.motorista)+'</b> · '+esc(m.placa)+' · '+esc(m.tipo)+' — infração em '+fmtData(m.data)+'<div class="muted">Prazo estimado: '+fmtData(iso)+'</div></div><div class="'+st.cls+'">'+esc(st.txt)+'</div></div>'}).join(''):'<div class="vazio">Nenhuma multa para indicar.</div>';
+  }
+}
+
+function gerarRelatorioPdf(){
+  var hoje=new Date();var dataHoje=String(hoje.getDate()).padStart(2,'0')+'/'+String(hoje.getMonth()+1).padStart(2,'0')+'/'+hoje.getFullYear();
+  var total=D.multas.reduce(function(s,m){return s+Number(m.valor||0)},0);
+  var pend=D.multas.filter(function(m){return m.status==='pendente'});
+  var porMes={};D.multas.forEach(function(m){var k=String(m.data).slice(0,7);porMes[k]=porMes[k]||{n:0,v:0};porMes[k].n++;porMes[k].v+=Number(m.valor||0)});
+  var porVeic={};D.multas.forEach(function(m){porVeic[m.placa]=porVeic[m.placa]||{n:0,v:0};porVeic[m.placa].n++;porVeic[m.placa].v+=Number(m.valor||0)});
+  var docs=D.docVeic.map(function(d){return {rot:d.placa,tipo:d.tipo,vencimento:d.vencimento}}).concat(D.docMot.map(function(d){return {rot:d.nome,tipo:d.tipo,vencimento:d.vencimento}})).filter(function(d){var st=situacao(d.vencimento);return st.dias!==null&&st.dias<=30});
+  function linha(k,v){return '<tr><td>'+k+'</td><td style="text-align:right">'+v+'</td></tr>'}
+  var html='<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><title>Relatório mensal — Projlab Multas e frota</title><style>body{font-family:Arial,sans-serif;margin:40px;color:#222}h1{font-size:22px}h2{font-size:16px;margin-top:28px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #ccc;padding:8px;text-align:left}th{background:#eee}</style></head><body>'
+    +'<h1>Relatório mensal — Projlab Multas e frota</h1><p>Gerado em '+dataHoje+'</p>'
+    +'<h2>Resumo</h2><table><tr><th>Item</th><th style="text-align:right">Total</th></tr>'
+    +linha('Multas registradas',D.multas.length)+linha('Multas pendentes',pend.length)+linha('Valor total das multas',brl(total))+linha('Valor pendente',brl(pend.reduce(function(s,m){return s+Number(m.valor||0)},0)))+linha('Veículos na frota',D.frota.length)+'</table>'
+    +'<h2>Por mês</h2><table><tr><th>Mês</th><th style="text-align:right">Multas · Valor</th></tr>'+Object.keys(porMes).sort().reverse().map(function(k){var q=porMes[k];return linha(k.slice(5,7)+'/'+k.slice(0,4),q.n+' · '+brl(q.v))}).join('')+'</table>'
+    +'<h2>Por veículo</h2><table><tr><th>Veículo</th><th style="text-align:right">Multas · Valor</th></tr>'+Object.keys(porVeic).map(function(k){var q=porVeic[k];return linha(k,q.n+' · '+brl(q.v))}).join('')+'</table>'
+    +'<h2>Multas registradas</h2><table><tr><th>Data</th><th>Veículo</th><th>Motorista</th><th>Infração</th><th>Valor</th><th>Status</th></tr>'+D.multas.map(function(m){return '<tr><td>'+fmtData(m.data)+'</td><td>'+m.placa+'</td><td>'+m.motorista+'</td><td>'+m.tipo+'</td><td>'+brl(m.valor)+'</td><td>'+(m.status==='pago'?'Pago':'Pendente')+'</td></tr>'}).join('')+'</table>'
+    +'<h2>Documentos vencidos ou a vencer em 30 dias</h2><table><tr><th>De quem</th><th>Documento</th><th>Vencimento</th></tr>'+(docs.length?docs.map(function(d){return '<tr><td>'+d.rot+'</td><td>'+d.tipo+'</td><td>'+fmtData(d.vencimento)+'</td></tr>'}).join(''):'<tr><td colspan="3">Nenhum documento vencido ou perto de vencer.</td></tr>')+'</table>'
+    +'</body></html>';
+  var w=window.open('','_blank');if(!w){aviso('Permita pop-ups para baixar o relatório.',true);return}
+  w.document.write(html);w.document.close();w.focus();setTimeout(function(){w.print()},500);
+}
+var btnPdf=$('btnRelatorioPdf');if(btnPdf)btnPdf.addEventListener('click',gerarRelatorioPdf);
 
 function renderRel(){
   var ms={};
@@ -741,13 +806,13 @@ async function carregarUsuarios(){
     $('vzUsuarios').textContent='Nenhum login encontrado.';
     $('tbUsuarios').innerHTML=us.map(function(u){
       var eu=u.id===meuId;
-      return '<tr><td><b>'+esc(u.email)+'</b>'+(eu?' <span class="muted">(você)</span>':'')+'</td><td>'+fmtData(u.criado_em)+'</td><td>'+(u.ultimo_acesso?fmtData(u.ultimo_acesso):'—')+'</td><td>'+(eu?'':'<button class="lnk perigo" data-acao="del-user" data-id="'+esc(u.id)+'" data-email="'+esc(u.email)+'">Desconectar</button>')+'</td></tr>'}).join('')}
+      return '<tr><td><b>'+esc(u.email)+'</b>'+(eu?' <span class="muted">(você)</span>':'')+'</td><td>'+(u.perfil==='consulta'?'Somente consulta':'Administrador')+'</td><td>'+fmtData(u.criado_em)+'</td><td>'+(u.ultimo_acesso?fmtData(u.ultimo_acesso):'—')+'</td><td>'+(eu?'':'<button class="lnk perigo" data-acao="del-user" data-id="'+esc(u.id)+'" data-email="'+esc(u.email)+'">Desconectar</button>')+'</td></tr>'}).join('')}
   catch(err){$('vzUsuarios').style.display='block';$('vzUsuarios').textContent='Não foi possível listar os logins: '+(err.message||err)}}
 
 $('formUsuario').addEventListener('submit',async function(e){e.preventDefault();
   var form=this,email=$('uEmail').value.trim(),s1=$('uSenha').value,s2=$('uSenha2').value;
   if(s1!==s2){aviso('As senhas não são iguais.',true);return}
-  try{await chamarUsuarios({acao:'criar',email:email,senha:s1});form.reset();aviso('Login criado para '+email+'.');carregarUsuarios()}
+  try{await chamarUsuarios({acao:'criar',email:email,senha:s1,perfil:$('uPerfil').value});form.reset();aviso('Login criado para '+email+'.');carregarUsuarios()}
   catch(err){aviso(err.message||String(err),true)}});
 
 document.addEventListener('click',async function(e){
@@ -774,6 +839,58 @@ $('formLogin').addEventListener('submit',async function(e){e.preventDefault();
   if(r.error){$('loginErro').textContent='E-mail ou senha incorretos.';return}
   $('lSenha').value='';mostrarApp()});
 sb.auth.onAuthStateChange(function(ev){if(ev==='SIGNED_OUT')mostrarLogin()});
+
+/* ---------- assistente no aplicativo (respostas com os dados do app, sem IA externa) ---------- */
+function assMsg(texto,eu){
+  var caixa=$('assistenteMsgs');if(!caixa)return;
+  var d=document.createElement('div');d.className='ass-msg'+(eu?' eu':'');d.textContent=texto;caixa.appendChild(d);caixa.scrollTop=caixa.scrollHeight;
+}
+function assResponder(pergunta){
+  var q=String(pergunta||'').toLowerCase();
+  var pend=D.multas.filter(function(m){return m.status==='pendente'});
+  var totalPend=pend.reduce(function(s,m){return s+Number(m.valor||0)},0);
+  if(/pendente/.test(q)){
+    return pend.length?('Você tem '+pend.length+' multa(s) pendente(s), total de '+brl(totalPend)+':\n'+pend.map(function(m){return '• '+m.placa+' — '+m.tipo+' — '+fmtData(m.data)+' — '+brl(m.valor)}).join('\n')):'Nenhuma multa pendente. Tudo pago por aqui.';
+  }
+  if(/venc|documento|seguro|crlv/.test(q)){
+    var docs=D.docVeic.map(function(d){return {rot:d.placa,tipo:d.tipo,vencimento:d.vencimento}}).concat(D.docMot.map(function(d){return {rot:d.nome,tipo:d.tipo,vencimento:d.vencimento}}));
+    var crit=docs.filter(function(d){var st=situacao(d.vencimento);return st.dias!==null&&st.dias<=30});
+    return crit.length?('Documentos vencidos ou vencendo em até 30 dias:\n'+crit.map(function(d){return '• '+d.rot+' — '+d.tipo+' — '+fmtData(d.vencimento)+' ('+situacao(d.vencimento).txt+')'}).join('\n')):'Nenhum documento vencido ou vencendo nos próximos 30 dias.';
+  }
+  if(/prazo|indica|condutor/.test(q)){
+    var ms=D.multas.slice().sort(function(a,b){return String(a.data).localeCompare(String(b.data))});
+    return ms.length?('Prazo estimado de indicação: 30 dias após a infração. Confira o prazo exato na notificação oficial.\n'+ms.map(function(m){var p=String(m.data).slice(0,10).split('-').map(Number);var dt=new Date(p[0],p[1]-1,p[2]+30);var iso=dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0')+'-'+String(dt.getDate()).padStart(2,'0');return '• '+m.motorista+' ('+m.placa+') — até '+fmtData(iso)+' ('+situacao(iso).txt+')'}).join('\n')):'Nenhuma multa para indicar condutor.';
+  }
+  if(/cadastr|registrar|nova multa/.test(q)){
+    irParaAba('multas');return 'Para registrar uma multa, vá em Multas > Registrar multa, escolha o veículo e o motorista, preencha data, tipo, valor e anexe a foto ou o PDF. Se quiser, me envie a foto da multa aqui no Muse que eu preencho os campos para você conferir.';
+  }
+  if(/consult|detran|senatran|online/.test(q)){
+    irParaAba('multas');return 'Para consultar uma multa online, use a seção “Consultar multa online” na aba Multas: Detran-SP para multas estaduais e Senatran para multas federais. O site oficial pede login gov.br — por isso o aplicativo não consegue puxar a multa sozinho.';
+  }
+  if(/relat|pdf/.test(q)){gerarRelatorioPdf();return 'Abri o relatório mensal para você baixar em PDF. Ele traz o resumo, multas por mês e por veículo, e os documentos vencendo.';}
+  if(/ve[ií]culo|frota|placa/.test(q)){
+    return D.frota.length?('Veículos na frota:\n'+D.frota.map(function(v){return '• '+v.placa+' — '+v.modelo+' ('+(v.ativo?'ativo':'inativo')+')'}).join('\n')):'Nenhum veículo cadastrado ainda.';
+  }
+  if(/motorista/.test(q)){
+    return D.mot.length?('Motoristas cadastrados:\n'+D.mot.map(function(m){return '• '+m.nome}).join('\n')):'Nenhum motorista cadastrado ainda.';
+  }
+  if(/ajuda|o que (você|voce) faz|menu|come/.test(q)){
+    return 'Posso te ajudar com: multas pendentes, documentos vencendo, prazos de indicação, como cadastrar uma multa, como consultar online e o relatório mensal em PDF. É só tocar num botão abaixo ou escrever sua pergunta.';
+  }
+  return 'Ainda não sei responder isso aqui dentro do aplicativo. Posso te ajudar com multas pendentes, documentos vencendo, prazos de indicação, cadastro de multa, consulta online ou relatório em PDF. Se preferir uma resposta com IA completa, fale comigo no Muse — é só me enviar a pergunta lá.';
+}
+var btnAss=$('btnAssistente'),painelAss=$('painelAssistente');
+if(btnAss&&painelAss){
+  btnAss.addEventListener('click',function(){
+    var abrir=painelAss.hidden;painelAss.hidden=!abrir;
+    if(abrir&&!$('assistenteMsgs').children.length)assMsg('Olá! Sou o assistente do aplicativo. Pergunte sobre multas pendentes, documentos vencendo ou prazos de indicação — ou toque num botão abaixo.');
+  });
+  $('btnFecharAssistente').addEventListener('click',function(){painelAss.hidden=true});
+  document.querySelectorAll('#painelAssistente [data-pergunta]').forEach(function(b){
+    b.addEventListener('click',function(){var p=b.getAttribute('data-pergunta');assMsg(p,true);assMsg(assResponder(p))});
+  });
+  $('formAssistente').addEventListener('submit',function(e){e.preventDefault();var inp=$('assistenteInput');var p=inp.value.trim();if(!p)return;inp.value='';assMsg(p,true);assMsg(assResponder(p))});
+}
 
 setupDrop('doc');setupDrop('multa');
 sb.auth.getSession().then(function(r){if(r.data&&r.data.session)mostrarApp();else mostrarLogin()});
