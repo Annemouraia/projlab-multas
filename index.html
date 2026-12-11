@@ -153,6 +153,8 @@ select.inl,input.inl{width:auto;min-width:130px;padding:6px 8px;font-size:13px}
     <div class="num"><b id="kCarros">0</b><span>Veículos na frota</span></div>
     <div class="num alerta"><b id="kDocs">0</b><span>Documentos vencidos ou a vencer</span></div>
   </div>
+  <h3>Alertas que precisam de ação</h3>
+  <div class="caixa" id="listaAlertas"></div>
   <h3>Veículos com mais multas</h3>
   <div class="caixa" id="rankCarros"></div>
   <h3>Motoristas com mais indicações</h3>
@@ -174,6 +176,10 @@ select.inl,input.inl{width:auto;min-width:130px;padding:6px 8px;font-size:13px}
       <a class="btn sec" style="text-decoration:none;display:inline-block" href="https://servicos.sp.gov.br/fcarta/162FE8B3-C30A-46D6-8C9F-E3E9811FA85B" target="_blank" rel="noopener">Detran-SP — Infrações</a>
       <a class="btn sec" style="text-decoration:none;display:inline-block" href="https://servicos.sp.gov.br/fcarta/D787374E-5730-497F-8D3C-B9BD6BE2F4F8" target="_blank" rel="noopener">Detran-SP — Débitos e restrições</a>
     </div>
+  </div>
+  <div class="caixa" style="margin-bottom:18px">
+    <h3 style="margin-top:0">Preencher pela foto</h3>
+    <p style="margin:0">Mande a foto da multa no chat do Muse que ele lê os dados, preenche os campos aqui e anexa a imagem. Confira tudo antes de clicar em Salvar multa.</p>
   </div>
   <form id="formMulta" class="caixa">
     <div class="grade">
@@ -223,6 +229,18 @@ select.inl,input.inl{width:auto;min-width:130px;padding:6px 8px;font-size:13px}
     <div class="acoes" style="margin-top:16px"><button class="btn prim" type="submit">Salvar multa</button><button class="btn sec" type="reset">Limpar</button></div>
   </form>
   <h3>Multas registradas</h3>
+  <div class="caixa" style="margin-bottom:12px">
+    <div class="grade">
+      <div><label for="fBusca">Buscar</label><input id="fBusca" placeholder="Placa, motorista, infração…"></div>
+      <div><label for="fStatus">Pagamento</label><select id="fStatus"><option value="">Todas</option><option value="pendente">Pendente</option><option value="pago">Pago</option></select></div>
+      <div><label for="fPlaca">Veículo</label><select id="fPlaca"><option value="">Todos</option></select></div>
+    </div>
+    <div class="grade">
+      <div><label for="fDe">De</label><input type="date" id="fDe"></div>
+      <div><label for="fAte">Até</label><input type="date" id="fAte"></div>
+      <div><label>&nbsp;</label><button class="btn sec" type="button" id="btnLimparFiltros" style="width:100%">Limpar filtros</button></div>
+    </div>
+  </div>
   <div class="caixa" style="padding:6px 8px"><div class="rolagem"><table><thead><tr><th>Data</th><th>Veículo</th><th>Motorista</th><th>Infração</th><th>Valor</th><th>Pagamento</th><th>Anexos</th><th></th></tr></thead><tbody id="tbMultas"></tbody></table></div><div class="vazio" id="vzMultas">Nenhuma multa registrada ainda.</div></div>
 </section>
 
@@ -457,6 +475,7 @@ function atualizarSelects(){
   $('mPlaca').innerHTML='<option value="">Selecione o veículo…</option>'+placas().map(function(p){return '<option value="'+esc(p)+'">'+esc(p)+(modeloDe(p)?' — '+esc(modeloDe(p)):'')+'</option>'}).join('')+'<option value="__novo__">＋ Cadastrar novo veículo…</option>';
   if(ap)$('mPlaca').value=ap;
   $('listaNomes').innerHTML=nomes().map(function(n){return '<option value="'+esc(n)+'">'}).join('');
+  var fp=$('fPlaca');if(fp){var fv=fp.value;fp.innerHTML='<option value="">Todos</option>'+placas().map(function(p){return '<option value="'+esc(p)+'">'+esc(p)+'</option>'}).join('');if(fv)fp.value=fv}
   preencherDocForm()}
 
 /* ---------- renderização ---------- */
@@ -480,11 +499,32 @@ function renderDashboard(){
   $('rankMot').innerHTML=rankHtml(Object.keys(pm).map(function(n){return {nome:n,n:pm[n]}}).sort(function(a,b){return b.n-a.n}).slice(0,6),'multa');
   itens.sort(function(a,b){return situacao(a.vencimento).dias-situacao(b.vencimento).dias});
   $('listaAtencao').innerHTML=itens.length?itens.map(function(d){var s=situacao(d.vencimento);
-    return '<div class="rank"><div class="info"><b>'+esc(d.rot)+'</b> · '+esc(d.tipo)+'</div><div class="'+s.cls+'">'+esc(s.txt)+'</div></div>'}).join(''):'<div class="vazio">Nenhum documento vencido ou perto de vencer.</div>'}
+    return '<div class="rank"><div class="info"><b>'+esc(d.rot)+'</b> · '+esc(d.tipo)+'</div><div class="'+s.cls+'">'+esc(s.txt)+'</div></div>'}).join(''):'<div class="vazio">Nenhum documento vencido ou perto de vencer.</div>';
+  var alertas=[];
+  D.docVeic.concat(D.docMot).forEach(function(d){
+    var ano=d.vencimento?Number(String(d.vencimento).slice(0,4)):null;
+    if(ano&&ano<2024||ano>2030)alertas.push({ord:-100,txt:'Data a corrigir: '+(d.placa||d.nome||'')+' · '+d.tipo+' — vencimento '+fmtData(d.vencimento)+' parece errado. Passe a data certa para corrigir.'});
+  });
+  itens.forEach(function(d){var s=situacao(d.vencimento);alertas.push({ord:s.dias,txt:(s.dias<0?'Documento vencido: ':'Documento vence em breve: ')+d.rot+' · '+d.tipo+' — '+s.txt})});
+  D.multas.filter(function(m){return m.status==='pendente'}).forEach(function(m){alertas.push({ord:50,txt:'Multa pendente: '+m.placa+' · '+m.tipo+' — '+fmtData(m.data)+' · '+brl(m.valor)})});
+  alertas.sort(function(a,b){return a.ord-b.ord});
+  var elA=$('listaAlertas');if(elA)elA.innerHTML=alertas.length?alertas.map(function(a){return '<div class="rank"><div class="info">'+esc(a.txt)+'</div></div>'}).join(''):'<div class="vazio">Nenhum alerta. Tudo em dia.</div>';}
 
+var FILTRO={busca:'',status:'',placa:'',de:'',ate:''};
+function multasFiltradas(){
+  return D.multas.filter(function(m){
+    if(FILTRO.status&&m.status!==FILTRO.status)return false;
+    if(FILTRO.placa&&m.placa!==FILTRO.placa)return false;
+    if(FILTRO.de&&m.data<FILTRO.de)return false;
+    if(FILTRO.ate&&m.data>FILTRO.ate)return false;
+    if(FILTRO.busca){var b=FILTRO.busca.toLowerCase();var hay=((m.placa||'')+' '+(m.motorista||'')+' '+(m.tipo||'')+' '+(m.obs||'')+' '+(m.uf||'')).toLowerCase();if(hay.indexOf(b)<0)return false}
+    return true});
+}
 function renderMultas(){
-  $('vzMultas').style.display=D.multas.length?'none':'block';
-  $('tbMultas').innerHTML=D.multas.map(function(m){
+  var lista=multasFiltradas();
+  $('vzMultas').style.display=lista.length?'none':'block';
+  $('vzMultas').textContent=D.multas.length?'Nenhuma multa encontrada com esses filtros.':'Nenhuma multa registrada ainda.';
+  $('tbMultas').innerHTML=lista.map(function(m){
     var pago=m.status==='pago';
     return '<tr><td>'+fmtData(m.data)+'</td><td><b>'+esc(m.placa)+'</b></td><td>'+esc(m.motorista)+'</td><td>'+esc(m.tipo)+(m.classificacao?' · '+esc(m.classificacao):'')+(m.uf?' · '+esc(m.uf):'')+(m.obs?'<br><small class="muted">'+esc(m.obs)+'</small>':'')+'</td><td>'+brl(m.valor)+'</td><td><span class="'+(pago?'ok':'pendente')+'">'+(pago?'Pago':'Pendente')+'</span><br><button class="lnk" data-acao="status-multa" data-id="'+m.id+'">Marcar como '+(pago?'pendente':'paga')+'</button></td><td>'+chips('multa',m.id,m.arquivos)+'<button class="lnk" data-acao="add-arq" data-t="multa" data-id="'+m.id+'">+ Anexar mais</button></td><td><button class="lnk perigo" data-acao="del-multa" data-id="'+m.id+'">Excluir</button></td></tr>'}).join('')}
 
@@ -657,6 +697,9 @@ $('btnNovoVeiculo').addEventListener('click',function(){irParaAba('frota');aviso
 $('btnNovoMotorista').addEventListener('click',function(){irParaAba('frota');aviso('Cadastre o novo motorista e depois volte para registrar a multa.');setTimeout(function(){$('tNome').focus()},100)});
 
 var btnAcesso=$('btnVerAcesso');if(btnAcesso)btnAcesso.addEventListener('click',function(){irParaAba('usuarios')});
+
+['fBusca','fStatus','fPlaca','fDe','fAte'].forEach(function(id){var el=$(id);if(el)el.addEventListener('input',function(){FILTRO.busca=($('fBusca').value||'').trim();FILTRO.status=$('fStatus').value;FILTRO.placa=$('fPlaca').value;FILTRO.de=$('fDe').value;FILTRO.ate=$('fAte').value;renderMultas()})});
+var btnLF=$('btnLimparFiltros');if(btnLF)btnLF.addEventListener('click',function(){FILTRO={busca:'',status:'',placa:'',de:'',ate:''};['fBusca','fStatus','fPlaca','fDe','fAte'].forEach(function(id){var el=$(id);if(el)el.value=''});renderMultas()});
 
 $('formMulta').addEventListener('submit',async function(e){e.preventDefault();
   var form=this,arqs=[];
