@@ -150,6 +150,31 @@ th{background:var(--navy)}
 body{background:linear-gradient(180deg,#e8f2fb,#f7fbff 320px)}
 h2,.num b{color:#00005c}
 .caixa,.num{background:#fff}
+
+/* Mesmo design do Checklist de frota: azul-marinho escuro, cartões e azul claro */
+:root,:root[data-theme="dark"],:root[data-theme="light"],:root:not([data-theme="light"]){
+  --bg:#050d24;--surface:#0b1b3d;--text:#edf6fd;--muted:#a9c3d9;--line:#24466e;--chip:#102653;
+  --navy:#00003d;--azul:#29b6f6;--azul-esc:#7dd3fc;--ok:#4cc38a;--alerta:#f5a524;--perigo:#ff8a80;
+  color-scheme:dark;
+}
+body{background:radial-gradient(900px 420px at 50% -120px,#0b3552,#050d24 65%);color:#edf6fd}
+header.topo{background:#fff;border-bottom:5px solid #29b6f6;box-shadow:0 4px 22px rgba(0,0,0,.35)}
+header.topo .titulo{color:#00005c}
+nav.abas{background:linear-gradient(90deg,#00003d,#003a8c)}
+nav.abas button.ativa{background:rgba(41,182,246,.20);border-bottom-color:#29b6f6;color:#fff}
+h2{text-transform:uppercase;letter-spacing:.4px;color:#edf6fd}
+.caixa,.num{background:#0b1b3d;border:1px solid #24466e;border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.40)}
+.num b{color:#edf6fd}
+input,select,textarea{background:#102653;border:1.5px solid #24466e;color:#edf6fd;border-radius:11px;min-height:44px}
+input:focus,select:focus,textarea:focus{border-color:#29b6f6;box-shadow:0 0 0 3px rgba(41,182,246,.25);outline:none}
+label{color:#a9c3d9}
+.btn{border-radius:11px;font-weight:700;min-height:44px}
+.btn.prim{background:#009fe3;color:#fff}
+.btn.sec{background:#102653;color:#edf6fd;border:1.5px solid #24466e}
+th{background:#003a8c;color:#fff}
+td{border-bottom-color:#24466e}
+tbody tr:hover{background:#102653}
+#formLogin{background:#0b1b3d;border-top:6px solid #29b6f6}
 </style>
 </head>
 <body>
