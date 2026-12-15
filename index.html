@@ -175,6 +175,10 @@ th{background:#003a8c;color:#fff}
 td{border-bottom-color:#24466e}
 tbody tr:hover{background:#102653}
 #formLogin{background:#0b1b3d;border-top:6px solid #29b6f6}
+
+/* Leitura da foto da multa (OCR no aparelho) */
+.ocr-preenchido{outline:3px solid var(--alerta)!important;outline-offset:1px}
+#ocrResumo ul{margin:6px 0 0;padding-left:20px}
 </style>
 </head>
 <body>
@@ -257,7 +261,16 @@ tbody tr:hover{background:#102653}
   </div>
   <div class="caixa" style="margin-bottom:18px">
     <h3 style="margin-top:0">Preencher pela foto</h3>
-    <p style="margin:0">Mande a foto da multa no chat do Muse que ele lê os dados, preenche os campos aqui e anexa a imagem. Confira tudo antes de clicar em Salvar multa.</p>
+    <p style="margin:0 0 12px">Escolha ou tire uma foto da notificação da multa aqui no próprio aplicativo. A foto é lida no próprio aparelho e os campos abaixo são preenchidos automaticamente para você conferir. Foto desfocada, torta ou com sombra pode errar — confira tudo antes de clicar em Salvar multa. Nada é salvo automaticamente.</p>
+    <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
+      <button class="btn prim" type="button" id="btnFotoMulta">Escolher / tirar foto da multa</button>
+      <span class="muted" id="ocrStatus" role="status" aria-live="polite"></span>
+    </div>
+    <input type="file" id="fileFotoMulta" accept="image/*" hidden>
+    <div id="ocrPreviaWrap" hidden style="margin-top:14px">
+      <img id="ocrPrevia" alt="Prévia da foto da notificação da multa" style="max-width:100%;max-height:340px;border-radius:12px;border:1px solid var(--line);display:block">
+    </div>
+    <div id="ocrResumo" class="muted" style="margin-top:12px" aria-live="polite"></div>
   </div>
   <form id="formMulta" class="caixa">
     <div class="grade">
@@ -965,7 +978,7 @@ function assResponder(pergunta){
     return ms.length?('Prazo estimado de indicação: 30 dias após a infração. Confira o prazo exato na notificação oficial.\n'+ms.map(function(m){var p=String(m.data).slice(0,10).split('-').map(Number);var dt=new Date(p[0],p[1]-1,p[2]+30);var iso=dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0')+'-'+String(dt.getDate()).padStart(2,'0');return '• '+m.motorista+' ('+m.placa+') — até '+fmtData(iso)+' ('+situacao(iso).txt+')'}).join('\n')):'Nenhuma multa para indicar condutor.';
   }
   if(/cadastr|registrar|nova multa/.test(q)){
-    irParaAba('multas');return 'Para registrar uma multa, vá em Multas > Registrar multa, escolha o veículo e o motorista, preencha data, tipo, valor e anexe a foto ou o PDF. Se quiser, me envie a foto da multa aqui no Muse que eu preencho os campos para você conferir.';
+    irParaAba('multas');return 'Para registrar uma multa, vá em Multas > Registrar multa, escolha o veículo e o motorista, preencha data, tipo, valor e anexe a foto ou o PDF. Se quiser, use a caixa Preencher pela foto, logo acima do formulário: escolha ou tire a foto da notificação que o aplicativo lê no próprio aparelho e preenche os campos para você conferir antes de salvar.';
   }
   if(/consult|detran|senatran|online/.test(q)){
     irParaAba('multas');return 'Para consultar uma multa online, use a seção “Consultar multa online” na aba Multas: Detran-SP para multas estaduais e Senatran para multas federais. O site oficial pede login gov.br — por isso o aplicativo não consegue puxar a multa sozinho.';
@@ -1001,6 +1014,166 @@ var bAgora=$('btnSairAgora');if(bAgora)bAgora.addEventListener('click',async fun
 setupDrop('doc');setupDrop('multa');
 sb.auth.getSession().then(function(r){if(r.data&&r.data.session)mostrarApp();else mostrarLogin()});
 })();
+
+/* ---------- leitura da foto da multa (OCR no aparelho) ---------- */
+// OCR-INICIO (funções puras de extração, testáveis fora do navegador)
+function ocrSemAcento(t){return String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()}
+function ocrContexto(texto,indice,antes,depois){return ocrSemAcento(texto.slice(Math.max(0,indice-(antes||90)),indice+(depois||90)))}
+function extrairDadosMulta(textoBruto){
+  var texto=String(textoBruto||'').replace(/\r/g,'');
+  var norm=ocrSemAcento(texto);
+  var dados={};
+  // Placa antiga ABC1234 ou Mercosul ABC1D23
+  var placas=[],mp,rePlaca=/\b([A-Za-z]{3})[-\s]?([0-9])([A-Za-z0-9])([0-9]{2})\b/g;
+  while((mp=rePlaca.exec(texto))!==null){
+    var placa=(mp[1]+mp[2]+mp[3]+mp[4]).toUpperCase();
+    var ctx=ocrContexto(texto,mp.index,70,40);
+    var pontos=/placa|veiculo|automovel/.test(ctx)?3:0;
+    placas.push({valor:placa,pontos:pontos,indice:mp.index});
+  }
+  placas.sort(function(a,b){return b.pontos-a.pontos||a.indice-b.indice});
+  if(placas.length)dados.placa=placas[0].valor;
+  // Data da infração: evita vencimento/pagamento/defesa/emissão
+  var datas=[],md,reData=/\b([0-3]?\d)[\/.-]([01]?\d)[\/.-]((?:19|20)\d{2})\b/g;
+  while((md=reData.exec(texto))!==null){
+    var dia=+md[1],mes=+md[2],ano=+md[3];
+    var dt=new Date(ano,mes-1,dia);
+    if(dt.getFullYear()!==ano||dt.getMonth()!==mes-1||dt.getDate()!==dia)continue;
+    var c=ocrContexto(texto,md.index,100,60),pontos=0;
+    if(/infracao|autuacao|ocorrencia|cometida|data e hora/.test(c))pontos+=5;
+    if(/\bdata\b/.test(c))pontos+=2;
+    if(/vencimento|pagamento|defesa|recurso|emissao|expedicao|notificacao.*(?:emitida|expedida)/.test(c))pontos-=6;
+    datas.push({valor:ano+'-'+String(mes).padStart(2,'0')+'-'+String(dia).padStart(2,'0'),pontos:pontos,indice:md.index});
+  }
+  datas.sort(function(a,b){return b.pontos-a.pontos||a.indice-b.indice});
+  if(datas.length&&datas[0].pontos>-6)dados.data=datas[0].valor;
+  // Valor em R$
+  var valores=[],mv,reValor=/R\$\s*([0-9]{1,3}(?:\.[0-9]{3})*(?:,[0-9]{2})|[0-9]+(?:,[0-9]{2})?)/g;
+  while((mv=reValor.exec(texto))!==null){
+    var v=parseFloat(mv[1].replace(/\./g,'').replace(',','.'));
+    if(!(v>0&&v<100000))continue;
+    var cv=ocrContexto(texto,mv.index,100,60),pv=0;
+    if(/valor|total|multa|pagar|debito/.test(cv))pv+=4;
+    if(/desconto|abatimento/.test(cv))pv-=5;
+    valores.push({valor:v,pontos:pv,indice:mv.index});
+  }
+  valores.sort(function(a,b){return b.pontos-a.pontos||a.indice-b.indice});
+  if(valores.length)dados.valor=valores[0].valor;
+  // Tipo de infração
+  var tipos=[
+    ['Excesso de velocidade',/velocidade|radar|excesso.*km/],
+    ['Estacionamento irregular',/estaciona|parar em|parada irregular/],
+    ['Avanço de sinal',/sinal vermelho|semaforo|avanco.*sinal/],
+    ['Uso de celular',/celular|telefone.*(?:mao|dirigindo)|segurando.*telefone/],
+    ['Documentação vencida',/documentacao|crlv|licenciamento|documento.*vencid|registro.*vencid/]
+  ];
+  for(var i=0;i<tipos.length;i++){if(tipos[i][1].test(norm)){dados.tipo=tipos[i][0];break}}
+  // Gravidade
+  if(/gravissima/.test(norm))dados.classe='Gravíssima';
+  else if(/\bgrave\b/.test(norm))dados.classe='Grave';
+  else if(/\bmedia\b/.test(norm))dados.classe='Média';
+  else if(/\bleve\b/.test(norm))dados.classe='Leve';
+  // Órgão
+  if(/detran/.test(norm))dados.orgao='detran';
+  else if(/senatran|policia rodoviaria federal|\bprf\b/.test(norm))dados.orgao='senatran';
+  else if(/\bdnit\b/.test(norm))dados.orgao='dnit';
+  else if(/prefeitura|municipal|secretaria.*transito|companhia.*transito/.test(norm))dados.orgao='municipal';
+  // UF válida perto de UF/estado ou Detran-XX
+  var UFS=['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO'];
+  var mUf=texto.match(/detran[-\s\/]*([A-Za-z]{2})\b/i)||texto.match(/\buf\s*[:\-]?\s*([A-Za-z]{2})\b/i)||texto.match(/\bestado\s*[:\-]?\s*([A-Za-z]{2})\b/i);
+  if(mUf&&UFS.indexOf(mUf[1].toUpperCase())>=0)dados.uf=mUf[1].toUpperCase();
+  // Nº do auto / RENAINF / AIT: sequência longa de dígitos perto do rótulo
+  var rotulos=['renainf','auto de infracao','numero do auto','n do auto','no do auto','ait','auto'];
+  for(var j=0;j<rotulos.length&&!dados.auto;j++){
+    var pos=norm.indexOf(rotulos[j]);
+    while(pos>=0&&!dados.auto){
+      var trecho=texto.slice(pos,pos+90);
+      var ma=trecho.match(/(?:\d[\d.\-\/ ]{6,}\d)/);
+      if(ma){var dig=ma[0].replace(/\D/g,'');if(dig.length>=8&&dig.length<=17)dados.auto=dig}
+      pos=norm.indexOf(rotulos[j],pos+rotulos[j].length);
+    }
+  }
+  // Local resumido
+  var linhas=texto.split('\n').map(function(l){return l.trim()}).filter(Boolean);
+  for(var k=0;k<linhas.length;k++){
+    var ln=ocrSemAcento(linhas[k]);
+    if(/^(local|endereco|rodovia|via)\b/.test(ln)){
+      var loc=linhas[k].replace(/^(local|endereço|endereco|rodovia|via)\s*[:\-]?\s*/i,'').trim();
+      if(!loc&&linhas[k+1])loc=linhas[k+1];
+      if(loc&&loc.length>=4)dados.local=loc.slice(0,140);
+      break;
+    }
+  }
+  return dados;
+}
+// OCR-FIM
+var ocrCarregando=null;
+function carregarTesseract(){
+  if(window.Tesseract)return Promise.resolve(window.Tesseract);
+  if(ocrCarregando)return ocrCarregando;
+  ocrCarregando=new Promise(function(resolve,reject){
+    var sc=document.createElement('script');
+    sc.src='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+    sc.onload=function(){window.Tesseract?resolve(window.Tesseract):reject(new Error('reconhecedor indisponível'))};
+    sc.onerror=function(){ocrCarregando=null;reject(new Error('sem conexão para baixar o reconhecedor'))};
+    document.head.appendChild(sc);
+  });
+  return ocrCarregando;
+}
+function ocrDestacar(id){var el=$(id);if(el)el.classList.add('ocr-preenchido')}
+function aplicarDadosMulta(dados){
+  var preenchidos=[],faltando=[];
+  document.querySelectorAll('.ocr-preenchido').forEach(function(el){el.classList.remove('ocr-preenchido')});
+  if(dados.placa){
+    var sel=$('mPlaca'),achou=false;
+    for(var i=0;i<sel.options.length;i++){if(sel.options[i].value.replace(/[^A-Za-z0-9]/g,'').toUpperCase()===dados.placa){sel.value=sel.options[i].value;achou=true;break}}
+    if(achou){preenchidos.push('veículo '+dados.placa);ocrDestacar('mPlaca')}
+    else faltando.push('veículo: li a placa '+dados.placa+', mas ela não está cadastrada — cadastre ou escolha o veículo');
+  }else faltando.push('veículo (placa não reconhecida)');
+  if(dados.data){$('mData').value=dados.data;preenchidos.push('data da infração');ocrDestacar('mData')}else faltando.push('data da infração');
+  if(dados.tipo){$('mTipo').value=dados.tipo;preenchidos.push('tipo de infração');ocrDestacar('mTipo')}else faltando.push('tipo de infração');
+  if(dados.classe){$('mClasse').value=dados.classe;preenchidos.push('gravidade');ocrDestacar('mClasse')}else faltando.push('gravidade');
+  if(dados.uf){$('mUf').value=dados.uf;preenchidos.push('UF '+dados.uf);ocrDestacar('mUf')}
+  if(dados.valor!=null){$('mValor').value=dados.valor.toFixed(2);preenchidos.push('valor');ocrDestacar('mValor')}else faltando.push('valor');
+  if(dados.orgao){$('mOrgao').value=dados.orgao;preenchidos.push('órgão autuador');ocrDestacar('mOrgao')}else faltando.push('órgão autuador');
+  if(dados.auto){$('mAuto').value=dados.auto;preenchidos.push('nº do auto/RENAINF');ocrDestacar('mAuto')}else faltando.push('nº do auto/RENAINF');
+  if(dados.local){var obs=$('mObs');if(obs.value.indexOf(dados.local)<0)obs.value=(obs.value?obs.value+'\n':'')+'Local: '+dados.local;preenchidos.push('local nas observações');ocrDestacar('mObs')}
+  faltando.push('motorista indicado (não vem na notificação — escolha quem estava dirigindo)');
+  return {preenchidos:preenchidos,faltando:faltando};
+}
+var ocrPreviaUrl=null;
+$('btnFotoMulta').addEventListener('click',function(){$('fileFotoMulta').click()});
+$('fileFotoMulta').addEventListener('change',async function(){
+  var file=this.files&&this.files[0];this.value='';
+  if(!file)return;
+  var status=$('ocrStatus'),resumo=$('ocrResumo'),btn=$('btnFotoMulta');
+  // A foto entra nos anexos da multa, sem duplicar a mesma
+  var jaTem=pend.multa.some(function(f){return f.name===file.name&&f.size===file.size&&f.lastModified===file.lastModified});
+  if(!jaTem)addPend('multa',[file]);
+  if(ocrPreviaUrl)URL.revokeObjectURL(ocrPreviaUrl);
+  ocrPreviaUrl=URL.createObjectURL(file);
+  $('ocrPrevia').src=ocrPreviaUrl;$('ocrPreviaWrap').hidden=false;
+  btn.disabled=true;resumo.innerHTML='';
+  try{
+    status.textContent='Preparando o reconhecedor de texto… na primeira vez ele baixa uma vez e pode demorar um pouco.';
+    var Tesseract=await carregarTesseract();
+    status.textContent='Lendo a foto no próprio aparelho…';
+    var resultado=await Tesseract.recognize(file,'por',{logger:function(m){
+      if(m&&m.status==='recognizing text'&&typeof m.progress==='number')status.textContent='Lendo a foto no próprio aparelho… '+Math.round(m.progress*100)+'%';
+    }});
+    var texto=resultado&&resultado.data?resultado.data.text:'';
+    if(!texto||texto.replace(/\s/g,'').length<20)throw new Error('texto não reconhecido');
+    var r=aplicarDadosMulta(extrairDadosMulta(texto));
+    status.textContent='Leitura terminada. Confira os campos destacados antes de salvar.';
+    resumo.innerHTML='<strong>Preenchido automaticamente:</strong>'+(r.preenchidos.length?'<ul><li>'+r.preenchidos.map(esc).join('</li><li>')+'</li></ul>':' nenhum campo com confiança.')+
+      '<strong>Confira / complete:</strong><ul><li>'+r.faltando.map(esc).join('</li><li>')+'</li></ul>'+
+      '<p style="margin:8px 0 0">A foto já entrou nos anexos da multa. Nada foi salvo ainda: confira tudo e clique em Salvar multa.</p>';
+    $('formMulta').scrollIntoView({behavior:'smooth',block:'start'});
+  }catch(err){
+    status.textContent='';
+    resumo.innerHTML='<strong>Não consegui ler essa foto.</strong> Pode ser foto desfocada/torta ou falta de internet para baixar o reconhecedor na primeira vez. Tente uma foto mais nítida, de frente e com boa luz — ou preencha os campos manualmente. A foto continua anexada à multa.';
+  }finally{btn.disabled=false}
+});
 </script>
 </body>
 </html>
