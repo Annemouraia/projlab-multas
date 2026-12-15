@@ -140,6 +140,16 @@ nav.abas button.ativa{border-bottom-color:var(--azul);background:rgba(41,171,226
 input,select,textarea{border-radius:11px}
 th{background:var(--navy)}
 #formLogin{border-top:6px solid var(--azul);border-radius:18px;box-shadow:0 10px 34px rgba(0,0,92,.16)}
+
+/* Visual claro Projlab: fundo claro sempre, para destacar o logo e as cores */
+:root,:root[data-theme="dark"],:root:not([data-theme="light"]){
+  --bg:#eef4fb;--surface:#ffffff;--text:#14213d;--muted:#5b6b82;--line:#d7e3f2;--chip:#e8f2fb;
+  --navy:#00005c;--azul:#29abe2;--azul-esc:#0077b6;--ok:#1f8a4c;--alerta:#b7791f;--perigo:#c62828;
+  color-scheme:light;
+}
+body{background:linear-gradient(180deg,#e8f2fb,#f7fbff 320px)}
+h2,.num b{color:#00005c}
+.caixa,.num{background:#fff}
 </style>
 </head>
 <body>
