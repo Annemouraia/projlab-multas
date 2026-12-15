@@ -263,10 +263,12 @@ tbody tr:hover{background:#102653}
     <h3 style="margin-top:0">Preencher pela foto</h3>
     <p style="margin:0 0 12px">Escolha ou tire uma foto da notificação da multa aqui no próprio aplicativo. A foto é lida no próprio aparelho e os campos abaixo são preenchidos automaticamente para você conferir. Foto desfocada, torta ou com sombra pode errar — confira tudo antes de clicar em Salvar multa. Nada é salvo automaticamente.</p>
     <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
-      <label class="btn prim" for="fileFotoMulta" id="btnFotoMulta" style="display:inline-flex;align-items:center;cursor:pointer;margin:0">Escolher / tirar foto da multa</label>
+      <label class="btn prim" for="fileFotoMulta" id="btnFotoMulta" style="display:inline-flex;align-items:center;cursor:pointer;margin:0">Selecionar foto da multa</label>
+      <label class="btn sec" for="fileFotoCamera" style="display:inline-flex;align-items:center;cursor:pointer;margin:0">Tirar foto agora</label>
       <span class="muted" id="ocrStatus" role="status" aria-live="polite"></span>
     </div>
     <input type="file" id="fileFotoMulta" accept="image/*" style="position:absolute;width:1px;height:1px;opacity:0;overflow:hidden">
+    <input type="file" id="fileFotoCamera" accept="image/*" capture="environment" style="position:absolute;width:1px;height:1px;opacity:0;overflow:hidden">
     <div id="ocrPreviaWrap" hidden style="margin-top:14px">
       <img id="ocrPrevia" alt="Prévia da foto da notificação da multa" style="max-width:100%;max-height:340px;border-radius:12px;border:1px solid var(--line);display:block">
     </div>
@@ -1142,7 +1144,8 @@ function aplicarDadosMulta(dados){
   return {preenchidos:preenchidos,faltando:faltando};
 }
 var ocrPreviaUrl=null;
-$('fileFotoMulta').addEventListener('change',async function(){
+async function tratarFotoMulta(){
+  var input=this;
   var file=this.files&&this.files[0];this.value='';
   if(!file)return;
   var status=$('ocrStatus'),resumo=$('ocrResumo'),btn=$('btnFotoMulta');
@@ -1172,7 +1175,9 @@ $('fileFotoMulta').addEventListener('change',async function(){
     status.textContent='';
     resumo.innerHTML='<strong>Não consegui ler essa foto.</strong> Pode ser foto desfocada/torta ou falta de internet para baixar o reconhecedor na primeira vez. Tente uma foto mais nítida, de frente e com boa luz — ou preencha os campos manualmente. A foto continua anexada à multa.';
   }finally{btn.disabled=false}
-});
+}
+$('fileFotoMulta').addEventListener('change',tratarFotoMulta);
+$('fileFotoCamera').addEventListener('change',tratarFotoMulta);
 </script>
 </body>
 </html>
